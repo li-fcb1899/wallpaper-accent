@@ -7,7 +7,7 @@
 //! 选项:
 //!   --interval <秒>        切换间隔，默认 60
 //!   --folder <路径>        壁纸目录，默认 D:\WallPaper
-//!   --log <路径>           日志文件，默认 C:\Users\ASUS\Scripts\random-wallpaper.log
+//!   --log <路径>           日志文件，默认 C:\Users\ASUS\data\log\random-wallpaper.log
 //!   --recurse              递归扫描子目录
 //!   --once                 只切换一次后退出
 //!   --no-accent            不换强调色
@@ -63,7 +63,7 @@ impl Default for Config {
         Config {
             interval: 60,
             folder: PathBuf::from(r"D:\WallPaper"),
-            log_path: PathBuf::from(r"C:\Users\ASUS\Scripts\random-wallpaper.log"),
+            log_path: PathBuf::from(r"C:\Users\ASUS\data\log\random-wallpaper.log"),
             recurse: false,
             once: false,
             no_accent: false,
