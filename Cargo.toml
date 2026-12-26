@@ -1,13 +1,14 @@
 [package]
 name = "wallpaper-accent"
-version = "0.1.0"
-edition = "2024"
+version = "0.1.1"
+edition.workspace = true
 
 [dependencies]
 winreg = "0.56.0"
 rand = "0.10.5"
-chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
-windows = { version = "0.101.0", features = [
+log = "0.4.35"
+flexi_logger = "0.32.1"
+windows = { workspace = true , features = [
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
-] }
+]}
