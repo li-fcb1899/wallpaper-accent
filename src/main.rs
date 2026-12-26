@@ -18,20 +18,19 @@
 // release 构建编译为 Windows GUI 子系统，启动时不弹控制台黑窗口；
 // debug 构建保留控制台，方便查看 println!/eprintln! 输出调试
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+use std::io::Write;
 use core::ffi::c_void;
-#[cfg(debug_assertions)]
-use flexi_logger::Duplicate;
-use flexi_logger::{Cleanup, Criterion, FileSpec, Logger, Naming, opt_format};
-use log::{error, info};
 use rand::{RngExt, rng};
 use std::borrow::Cow;
 use std::env::{args, current_exe};
-use std::fs::read_dir;
+use std::fs::{create_dir_all, metadata, read_dir, remove_file, rename, OpenOptions};
 use std::iter::once;
 use std::os::windows::prelude::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::process::exit;
 use std::thread::sleep;
 use std::time::Duration;
+use chrono::Local;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     HWND_BROADCAST, SMTO_ABORTIFHUNG, SPI_SETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
@@ -118,31 +117,60 @@ impl Config {
 
 // ---------------------------------------------------------------- 日志
 
-// 日志轮转：单文件超过 1MB 触发轮转，最多保留 1 个旧文件（磁盘上限约 2MB）
-const LOG_MAX_SIZE_BYTES: u64 = 1024 * 1024;
-const LOG_KEEP_FILES: usize = 1;
+/// 单个日志文件最大字节数，达到后触发轮转
+const LOG_MAX_BYTES: u64 = 1024 * 1024; // 1 MB
 
-/// 初始化日志：写入文件并按大小轮转，debug 构建同时镜像到终端。
-/// 启用轮转后当前文件名为 `<basename>_rCURRENT.<suffix>`，
-/// 旧文件依次为 `<basename>_r000.<suffix>`、`<basename>_r001.<suffix>` ……
-fn init_logger(cfg: &Config) -> Result<(), String> {
-    let logger = Logger::try_with_str("info")
-        .map_err(|e| format!("初始化日志失败: {e}"))?
-        .log_to_file(FileSpec::try_from(cfg.log_path.clone()).expect("日志路径无效"))
-        .rotate(
-            Criterion::Size(LOG_MAX_SIZE_BYTES),
-            Naming::Numbers,
-            Cleanup::KeepLogFiles(LOG_KEEP_FILES),
-        )
-        // opt_format 带时间戳；默认的 default_format 不带时间戳
-        .format(opt_format);
+/// 归档文件路径：在扩展名前插入 ".1"（仅保留 1 个归档）
+/// 例如 random-wallpaper.log -> random-wallpaper.1.log
+fn log_archive_path(path: &Path) -> PathBuf {
+    let mut archive = path.to_path_buf();
+    match (path.file_stem(), path.extension()) {
+        (Some(stem), Some(ext)) => {
+            let mut name = stem.to_os_string();
+            name.push(".1.");
+            name.push(ext);
+            archive.set_file_name(name);
+        }
+        (Some(stem), None) => {
+            let mut name = stem.to_os_string();
+            name.push(".1");
+            archive.set_file_name(name);
+        }
+        _ => {}
+    }
+    archive
+}
 
-    // release 为 windows 子系统无控制台，不向 stderr 镜像输出
-    #[cfg(debug_assertions)]
-    let logger = logger.duplicate_to_stderr(Duplicate::Info);
+/// 写入前检查：若当前文件大小 + 新行长度超过上限，则先轮转
+/// （删除旧归档 -> 当前文件重命名为归档 -> 后续写入生成新文件）
+fn rotate_log_if_needed(path: &Path, new_line_len: usize) {
+    let current_size = match metadata(path) {
+        Ok(m) => m.len(),
+        Err(_) => return, // 文件尚不存在，无需轮转
+    };
+    if current_size + new_line_len as u64 <= LOG_MAX_BYTES {
+        return;
+    }
+    let archive = log_archive_path(path);
+    let _ = remove_file(&archive); // 覆盖旧归档
+    let _ = rename(path, &archive); // 当前文件转为归档
+}
 
-    logger.start().map_err(|e| format!("启动日志失败: {e}"))?;
-    Ok(())
+fn log(cfg: &Config, msg: &str) {
+    let line = format!("[{}] {}", Local::now().format("%Y-%m-%d %H:%M:%S"), msg);
+    println!("{line}");
+    if let Some(parent) = cfg.log_path.parent() {
+        let _ = create_dir_all(parent);
+    }
+    // writeln! 会在行尾追加一个 '\n'，故计算写入长度时 +1
+    rotate_log_if_needed(&cfg.log_path, line.len() + 1);
+    if let Ok(mut f) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&cfg.log_path)
+    {
+        let _ = writeln!(f, "{line}");
+    }
 }
 
 // ---------------------------------------------------------------- 主题广播
@@ -264,7 +292,7 @@ fn set_accent_color(cfg: &Config) -> Result<(), String> {
         .map_err(|e| format!("写 AccentPalette 失败: {e}"))?;
 
     broadcast_theme_change();
-    info!("主题色已切换：RGB({r},{g},{b}) COLORREF=0x{colorref:08X}");
+    log(&cfg, format!("主题色已切换：RGB({r},{g},{b}) COLORREF=0x{colorref:08X}").as_str());
     Ok(())
 }
 
@@ -371,7 +399,7 @@ fn run_once(cfg: &Config, images: &[PathBuf]) -> Result<(), String> {
     if !cfg.no_wallpaper {
         let image = images[rng().random_range(0..images.len())].clone();
         set_wallpaper(&image)?;
-        info!("壁纸已切换：{}", image.display());
+        log(cfg, &format!("壁纸已切换：{}", image.display()));
     }
     if !cfg.no_accent {
         set_accent_color(&cfg)?;
@@ -384,7 +412,7 @@ fn main() {
         Ok(c) => c,
         Err(e) => {
             eprintln!("参数错误: {e}");
-            std::process::exit(1);
+            exit(1);
         }
     };
 
@@ -399,35 +427,26 @@ fn main() {
             Ok(msg) => println!("{msg}"),
             Err(e) => {
                 eprintln!("{e}");
-                std::process::exit(1);
+                exit(1);
             }
         }
         return;
     }
 
-    if let Err(e) = init_logger(&cfg) {
-        eprintln!("初始化日志失败: {e}");
-        std::process::exit(1);
-    }
-
-    info!(
-        "程序启动，图片目录：{}，间隔：{} 秒",
-        cfg.folder.display(),
-        cfg.interval
-    );
+    log(&cfg, &format!("程序启动，图片目录：{}，间隔：{} 秒", cfg.folder.display(), cfg.interval));
 
     // 图片列表启动时扫描一次并缓存（与原脚本行为一致）
     let images = match collect_images(&cfg.folder, cfg.recurse) {
         Ok(v) => v,
         Err(e) => {
-            error!("{e}");
-            std::process::exit(1);
+            log(&cfg, &e);
+            exit(1);
         }
     };
 
     loop {
         if let Err(e) = run_once(&cfg, &images) {
-            error!("切换失败：{e}");
+            log(&cfg, &format!("切换失败：{e}"));
         }
         if cfg.once {
             break;
