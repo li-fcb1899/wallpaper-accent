@@ -18,19 +18,19 @@
 // release 构建编译为 Windows GUI 子系统，启动时不弹控制台黑窗口；
 // debug 构建保留控制台，方便查看 println!/eprintln! 输出调试
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-use std::io::Write;
+use chrono::Local;
 use core::ffi::c_void;
 use rand::{RngExt, rng};
 use std::borrow::Cow;
 use std::env::{args, current_exe};
-use std::fs::{create_dir_all, metadata, read_dir, remove_file, rename, OpenOptions};
+use std::fs::{OpenOptions, create_dir_all, metadata, read_dir, remove_file, rename};
+use std::io::Write;
 use std::iter::once;
 use std::os::windows::prelude::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::exit;
 use std::thread::sleep;
 use std::time::Duration;
-use chrono::Local;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     HWND_BROADCAST, SMTO_ABORTIFHUNG, SPI_SETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
@@ -156,19 +156,15 @@ fn rotate_log_if_needed(path: &Path, new_line_len: usize) {
     let _ = rename(path, &archive); // 当前文件转为归档
 }
 
-fn log(cfg: &Config, msg: &str) {
+fn log(path: &Path, msg: &str) {
     let line = format!("[{}] {}", Local::now().format("%Y-%m-%d %H:%M:%S"), msg);
     println!("{line}");
-    if let Some(parent) = cfg.log_path.parent() {
+    if let Some(parent) = path.parent() {
         let _ = create_dir_all(parent);
     }
     // writeln! 会在行尾追加一个 '\n'，故计算写入长度时 +1
-    rotate_log_if_needed(&cfg.log_path, line.len() + 1);
-    if let Ok(mut f) = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&cfg.log_path)
-    {
+    rotate_log_if_needed(&path, line.len() + 1);
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&path) {
         let _ = writeln!(f, "{line}");
     }
 }
@@ -292,7 +288,10 @@ fn set_accent_color(cfg: &Config) -> Result<(), String> {
         .map_err(|e| format!("写 AccentPalette 失败: {e}"))?;
 
     broadcast_theme_change();
-    log(&cfg, format!("主题色已切换：RGB({r},{g},{b}) COLORREF=0x{colorref:08X}").as_str());
+    log(
+        &cfg.log_path,
+        format!("主题色已切换：RGB({r},{g},{b}) COLORREF=0x{colorref:08X}").as_str(),
+    );
     Ok(())
 }
 
@@ -399,7 +398,7 @@ fn run_once(cfg: &Config, images: &[PathBuf]) -> Result<(), String> {
     if !cfg.no_wallpaper {
         let image = images[rng().random_range(0..images.len())].clone();
         set_wallpaper(&image)?;
-        log(cfg, &format!("壁纸已切换：{}", image.display()));
+        log(&cfg.log_path, &format!("壁纸已切换：{}", image.display()));
     }
     if !cfg.no_accent {
         set_accent_color(&cfg)?;
@@ -433,20 +432,27 @@ fn main() {
         return;
     }
 
-    log(&cfg, &format!("程序启动，图片目录：{}，间隔：{} 秒", cfg.folder.display(), cfg.interval));
+    log(
+        &cfg.log_path,
+        &format!(
+            "程序启动，图片目录：{}，间隔：{} 秒",
+            cfg.folder.display(),
+            cfg.interval
+        ),
+    );
 
     // 图片列表启动时扫描一次并缓存（与原脚本行为一致）
     let images = match collect_images(&cfg.folder, cfg.recurse) {
         Ok(v) => v,
         Err(e) => {
-            log(&cfg, &e);
+            log(&cfg.log_path, &e);
             exit(1);
         }
     };
 
     loop {
         if let Err(e) = run_once(&cfg, &images) {
-            log(&cfg, &format!("切换失败：{e}"));
+            log(&cfg.log_path, &format!("切换失败：{e}"));
         }
         if cfg.once {
             break;
