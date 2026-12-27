@@ -1,5 +1,5 @@
 use crate::config::Config;
-use my_programs::log;
+use crate::log;
 use rand::{RngExt, rng};
 use std::borrow::Cow;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
