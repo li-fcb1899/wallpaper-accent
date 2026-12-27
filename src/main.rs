@@ -22,10 +22,10 @@
 mod autostart;
 mod color;
 mod config;
+mod log;
 mod wallpaper;
 
 use crate::config::Config;
-use my_programs::log;
 use rand::{RngExt, rng};
 use std::path::PathBuf;
 use std::process::exit;
