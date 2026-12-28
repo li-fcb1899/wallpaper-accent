@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use windows::Win32::UI::WindowsAndMessaging::{
     SPI_SETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
-use winreg::RegKey;
-use winreg::enums::{HKEY_CURRENT_USER, KEY_WRITE};
+use winreg::HKCU;
+use winreg::enums::KEY_WRITE;
 
 const IMAGE_EXTENSIONS: [&str; 6] = ["jpg", "jpeg", "png", "bmp", "gif", "webp"];
 
@@ -46,8 +46,7 @@ pub(crate) fn set(image: &Path) -> Result<(), String> {
         return Err(format!("图片不存在：{}", image.display()));
     }
 
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let desktop = hkcu
+    let desktop = HKCU
         .open_subkey_with_flags(r"Control Panel\Desktop", KEY_WRITE)
         .map_err(|e| format!("打开 Desktop 键失败: {e}"))?;
 
