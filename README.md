@@ -26,8 +26,8 @@ cargo build --release
 .\wallpaper-accent.exe --no-accent               # 只换壁纸
 .\wallpaper-accent.exe --no-wallpaper            # 只换主题色
 .\wallpaper-accent.exe --fully-random-color      # 完全随机 RGB（默认 HSL 采样更耐看）
-.\wallpaper-accent.exe   --install               # 注册开机自启后退出
-.\wallpaper-accent.exe   --uninstall             # 取消开机自启后退出
+.\wallpaper-accent.exe --install                 # 注册开机自启后退出
+.\wallpaper-accent.exe --uninstall               # 取消开机自启后退出
 ```
 
 ## 与原 PowerShell 脚本的对应关系
