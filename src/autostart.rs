@@ -1,7 +1,6 @@
 //!开机自启
 use std::env::{args, current_exe};
-use winreg::RegKey;
-use winreg::enums::HKEY_CURRENT_USER;
+use winreg::HKCU;
 
 pub(crate) fn install() -> Result<(), String> {
     let exe = current_exe().map_err(|e| format!("获取自身路径失败: {e}"))?;
@@ -15,7 +14,7 @@ pub(crate) fn install() -> Result<(), String> {
     let cmd = parts.join(" ");
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let (run, _) = hkcu
+    let (run, _) = HKCU
         .create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
         .map_err(|e| format!("打开 Run 键失败: {e}"))?;
     run.set_value("wallpaper-accent", &cmd)
@@ -25,7 +24,7 @@ pub(crate) fn install() -> Result<(), String> {
 
 pub(crate) fn uninstall() -> Result<(), String> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let run = hkcu
+    let run = HKCU
         .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
         .map_err(|e| format!("打开 Run 键失败: {e}"))?;
     let _ = run.delete_value("wallpaper-accent"); // 不存在也不算错
