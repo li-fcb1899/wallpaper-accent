@@ -36,8 +36,8 @@ use std::time::Duration;
 
 fn run_once(cfg: &Config, images: &[PathBuf]) -> Result<(), String> {
     if !cfg.no_wallpaper {
-        let image = images[rng().random_range(0..images.len())].clone();
-        wallpaper::set(&image)?;
+        let image = images[rng().random_range(0..images.len())];
+        wallpaper::set(image)?;
         log::info(format!("壁纸已切换：{}", image.display()));
     }
     if !cfg.no_accent {
