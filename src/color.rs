@@ -8,8 +8,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_SETTINGCHANGE, WM_THEMECHANGED,
 };
 use windows::core::{PCWSTR, w};
-use winreg::enums::{HKEY_CURRENT_USER, REG_BINARY};
-use winreg::{RegKey, RegValue};
+use winreg::enums::REG_BINARY;
+use winreg::{HKCU, RegValue};
 
 // ---------------------------------------------------------------- 主题广播
 fn broadcast_theme_change() {
@@ -87,16 +87,14 @@ pub(crate) fn set_accent_color(cfg: &Config) -> Result<(), String> {
     // u32 无符号，0xFF000000 天然合法——没有 PowerShell 那种字面量溢出坑
     let colorref: u32 = 0xFF00_0000 | ((b as u32) << 16) | ((g as u32) << 8) | r as u32;
 
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-
     // 关闭"自动从背景取色"（正确路径是 Themes\Personalize）
-    hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+    HKCU.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
         .map_err(|e| format!("打开 Personalize 失败: {e}"))?
         .0
         .set_value("AutoColorization", &0u32)
         .map_err(|e| format!("写 AutoColorization 失败: {e}"))?;
 
-    let (accent, _) = hkcu
+    let (accent, _) = HKCU
         .create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent")
         .map_err(|e| format!("打开 Accent 失败: {e}"))?;
 
