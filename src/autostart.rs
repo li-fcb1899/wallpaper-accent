@@ -13,7 +13,6 @@ pub(crate) fn install() -> Result<(), String> {
     }
     let cmd = parts.join(" ");
 
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let (run, _) = HKCU
         .create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
         .map_err(|e| format!("打开 Run 键失败: {e}"))?;
@@ -23,7 +22,6 @@ pub(crate) fn install() -> Result<(), String> {
 }
 
 pub(crate) fn uninstall() -> Result<(), String> {
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let run = HKCU
         .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
         .map_err(|e| format!("打开 Run 键失败: {e}"))?;
